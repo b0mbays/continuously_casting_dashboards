@@ -95,6 +95,7 @@ class DeviceManager:
         self.active_devices = {}   # Track active devices
         self.active_checks = {}    # Track active status checks
         self.status_cache = {}     # Short-lived cache for catt status output
+        self.status_reachable = {}
 
     def _cache_status_output(self, ip, output):
         """Cache catt status output briefly to avoid duplicate network calls.
@@ -193,6 +194,7 @@ class DeviceManager:
             stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout)
         except asyncio.TimeoutError:
             _LOGGER.warning("Status check timed out for %s", ip)
+            self.status_reachable[ip] = False
             process.terminate()
             try:
                 await asyncio.wait_for(process.wait(), timeout=TIMEOUT_PROCESS_TERMINATE)
@@ -205,6 +207,7 @@ class DeviceManager:
         _LOGGER.debug("Status command stdout: %s", stdout_str)
         _LOGGER.debug("Status command stderr: %s", stderr_str)
 
+        self.status_reachable[ip] = process.returncode == 0
         if process.returncode == 0:
             self._cache_status_output(ip, stdout_str)
 
@@ -718,6 +721,7 @@ class DeviceManager:
         """Clear all caches. Call on integration unload."""
         self.device_ip_cache.clear()
         self.status_cache.clear()
+        self.status_reachable.clear()
         self.active_checks.clear()
         self.active_devices.clear()
         _LOGGER.debug("Cleared all device manager caches")

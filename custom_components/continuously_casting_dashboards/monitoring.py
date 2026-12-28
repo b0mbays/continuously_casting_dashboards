@@ -349,7 +349,8 @@ class MonitoringManager:
             
             # If the initial status check already timed out (returned None), skip further catt
             # calls on this device — it's unreachable, not "other content"
-            _initial_status_timed_out = not is_casting and self.device_manager._get_cached_status_output(ip) is None
+            # The cached output can expire during the speaker group checks above
+            _initial_status_timed_out = not is_casting and not self.device_manager.status_reachable.get(ip, False)
 
             # Check if media is playing before attempting to reconnect
             if _initial_status_timed_out:
@@ -437,7 +438,8 @@ class MonitoringManager:
                     try:
                         status_stdout, status_stderr = await asyncio.wait_for(status_process.communicate(), timeout=10.0)
                         status_output = status_stdout.decode().strip()
-                        is_idle = len(status_output.splitlines()) <= 2 and all(line.startswith("Volume") for line in status_output.splitlines())
+                        is_unreachable = status_process.returncode != 0
+                        is_idle = not is_unreachable and len(status_output.splitlines()) <= 2 and all(line.startswith("Volume") for line in status_output.splitlines())
                     except asyncio.TimeoutError:
                         _LOGGER.warning("Status check timed out for %s (%s)", device_name, ip)
                         status_process.terminate()
